@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kas Kelas Online</title>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background-color: #f4f6f9; color: #333; display: flex; justify-content: center; }
+        .app-container { width: 100%; max-width: 480px; background: #fff; min-height: 100vh; box-shadow: 0 0 10px rgba(0,0,0,0.1); padding-bottom: 30px; }
+        
+        .header { background: linear-gradient(135deg, #0d6efd, #0a58ca); color: white; padding: 20px; border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; text-align: center; }
+        .role-badge { display: inline-block; padding: 3px 10px; background: rgba(255,255,255,0.2); border-radius: 12px; font-size: 11px; margin-top: 5px; font-weight: bold; }
+        
+        .wallet-card { background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(5px); padding: 15px; border-radius: 12px; margin-top: 15px; }
+        .wallet-amount { font-size: 26px; font-weight: bold; margin-top: 4px; }
+        .summary-grid { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.2); font-size: 12px; }
+        
+        .section { padding: 15px 20px; }
+        .section-title { font-size: 15px; font-weight: bold; margin-bottom: 12px; color: #0d6efd; border-bottom: 2px solid #e9ecef; padding-bottom: 5px; }
+        
+        .admin-only { display: none; } /* Default tersembunyi untuk mode Read Only */
+        
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 12px; margin-bottom: 5px; color: #6c757d; }
+        .form-control { width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 8px; font-size: 14px; }
+        
+        .quick-amounts { display: flex; gap: 6px; margin-bottom: 10px; }
+        .btn-quick { flex: 1; padding: 7px 4px; background: #e9ecef; border: 1px solid #ced4da; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer; }
+        
+        .btn { width: 100%; padding: 11px; background: #0d6efd; color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .btn-success { background: #198754; }
+        .btn-danger { background: #dc3545; }
+        .btn-share { background: #25D366; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: bold; width: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; }
+        
+        .flex-row { display: flex; gap: 10px; }
+        .tab-container { display: flex; background: #e9ecef; border-radius: 8px; padding: 3px; margin-bottom: 12px; }
+        .tab-btn { flex: 1; padding: 8px; border: none; background: transparent; font-size: 13px; font-weight: bold; border-radius: 6px; cursor: pointer; color: #6c757d; }
+        .tab-btn.active { background: white; color: #0d6efd; }
+        
+        .student-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+        .badge-item { background: #e9ecef; padding: 5px 10px; border-radius: 15px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+        .badge-item span { color: #dc3545; cursor: pointer; font-weight: bold; }
+        
+        .status-container { display: flex; gap: 10px; }
+        .status-box { flex: 1; padding: 12px; border-radius: 8px; font-size: 13px; }
+        .status-box.paid { background: #d1e7dd; border: 1px solid #badbcc; color: #0f5132; }
+        .status-box.unpaid { background: #f8d7da; border: 1px solid #f5c2c7; color: #842029; }
+        .status-box h5 { font-size: 12px; margin-bottom: 8px; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 4px; }
+        .status-box ul { list-style: none; font-size: 12px; }
+        
+        .transaction-item { display: flex; justify-content: space-between; align-items: center; padding: 10px; background: #fff; border: 1px solid #e9ecef; border-radius: 8px; margin-bottom: 8px; }
+        .tx-title { font-weight: bold; font-size: 13px; }
+        .tx-meta { font-size: 11px; color: #6c757d; }
+        .tx-amount { font-weight: bold; font-size: 13px; }
+        .tx-amount.in { color: #198754; }
+        .tx-amount.out { color: #dc3545; }
+        .btn-delete { background: #dc3545; color: white; border: none; padding: 3px 7px; border-radius: 4px; cursor: pointer; font-size: 11px; margin-left: 8px; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- Header -->
+        <div class="header">
+            <h3>Kas Kelas Online</h3>
+            <div class="role-badge" id="role-text">Mode: Read Only (Siswa/Wali)</div>
+            <div class="wallet-card">
+                <div style="font-size:11px; text-transform:uppercase;">Saldo Akhir Kas</div>
+                <div class="wallet-amount" id="total-saldo">Rp 0</div>
+                <div class="summary-grid">
+                    <div>Total Masuk: <br><strong id="total-masuk">Rp 0</strong></div>
+                    <div>Total Keluar: <br><strong id="total-keluar">Rp 0</strong></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tombol Login Admin -->
+        <div class="section" style="padding-bottom: 0;">
+            <button class="btn" style="background:#6c757d; font-size:12px;" id="btn-login-toggle" onclick="toggleAdminLogin()">🔐 Login Admin (Edit Mode)</button>
+            <div id="admin-login-box" style="display:none; margin-top:10px; padding:10px; background:#e9ecef; border-radius:8px;">
+                <input type="password" id="admin-pin" class="form-control" placeholder="Masukkan PIN Admin..." style="margin-bottom:8px;">
+                <button class="btn btn-success" onclick="verifyAdmin()">Masuk Sebagai Admin</button>
+            </div>
+        </div>
+
+        <!-- 1. Master Daftar Siswa (Admin Only Edit) -->
+        <div class="section">
+            <div class="section-title">1. Daftar Siswa</div>
+            <form onsubmit="addStudent(event)" class="admin-only">
+                <div class="flex-row">
+                    <input type="text" id="student-name-input" class="form-control" placeholder="Nama siswa baru..." required>
+                    <button type="submit" class="btn" style="width: 90px;">Tambah</button>
+                </div>
+            </form>
+            <div class="student-badges" id="student-badges-container"></div>
+        </div>
+
+        <!-- 2. Catat Transaksi (Admin Only) -->
+        <div class="section admin-only">
+            <div class="section-title">2. Catat Pemasukan / Pengeluaran</div>
+            
+            <div class="tab-container">
+                <button class="tab-btn active" id="tab-in-btn" onclick="switchTab('in')">Uang Masuk (+)</button>
+                <button class="tab-btn" id="tab-out-btn" onclick="switchTab('out')">Uang Keluar (-)</button>
+            </div>
+
+            <!-- Form Uang Masuk -->
+            <form id="form-in" onsubmit="addTransaction(event, 'in')">
+                <div class="form-group">
+                    <label>Pilih Siswa</label>
+                    <select id="select-student" class="form-control" required><option value="">-- Pilih Siswa --</option></select>
+                </div>
+                <div class="flex-row">
+                    <div class="form-group" style="flex: 1;"><label>Tanggal</label><input type="date" id="pay-date" class="form-control" required></div>
+                    <div class="form-group" style="flex: 1;">
+                        <label>Bulan</label>
+                        <select id="pay-month" class="form-control" required>
+                            <option value="Januari">Januari</option><option value="Februari">Februari</option><option value="Maret">Maret</option><option value="April">April</option><option value="Mei">Mei</option><option value="Juni">Juni</option><option value="Juli">Juli</option><option value="Agustus">Agustus</option><option value="September">September</option><option value="Oktober">Oktober</option><option value="November">November</option><option value="Desember">Desember</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Nominal (Rp)</label>
+                    <div class="quick-amounts">
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('pay-amount', 5000)">5.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('pay-amount', 10000)">10.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('pay-amount', 15000)">15.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('pay-amount', 20000)">20.000</button>
+                    </div>
+                    <input type="number" id="pay-amount" class="form-control" placeholder="Atau isi nominal..." required>
+                </div>
+                <button type="submit" class="btn btn-success">Simpan Uang Masuk</button>
+            </form>
+
+            <!-- Form Uang Keluar -->
+            <form id="form-out" onsubmit="addTransaction(event, 'out')" style="display: none;">
+                <div class="form-group">
+                    <label>Keterangan Pengeluaran</label>
+                    <input type="text" id="out-title" class="form-control" placeholder="Contoh: Beli spidol" required>
+                </div>
+                <div class="flex-row">
+                    <div class="form-group" style="flex: 1;"><label>Tanggal</label><input type="date" id="out-date" class="form-control" required></div>
+                    <div class="form-group" style="flex: 1;">
+                        <label>Bulan</label>
+                        <select id="out-month" class="form-control" required>
+                            <option value="Januari">Januari</option><option value="Februari">Februari</option><option value="Maret">Maret</option><option value="April">April</option><option value="Mei">Mei</option><option value="Juni">Juni</option><option value="Juli">Juli</option><option value="Agustus">Agustus</option><option value="September">September</option><option value="Oktober">Oktober</option><option value="November">November</option><option value="Desember">Desember</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Nominal (Rp)</label>
+                    <div class="quick-amounts">
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('out-amount', 5000)">5.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('out-amount', 10000)">10.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('out-amount', 15000)">15.000</button>
+                        <button type="button" class="btn-quick" onclick="setQuickAmount('out-amount', 20000)">20.000</button>
+                    </div>
+                    <input type="number" id="out-amount" class="form-control" placeholder="Atau isi nominal..." required>
+                </div>
+                <button type="submit" class="btn btn-danger">Simpan Uang Keluar</button>
+            </form>
+        </div>
+
+        <!-- 3. Status Pembayaran Siswa -->
+        <div class="section">
+            <div class="section-title">3. Status Pembayaran Siswa</div>
+            <div class="form-group">
+                <label>Pilih Bulan Periksa:</label>
+                <select id="check-month" class="form-control" onchange="renderApp()">
+                    <option value="Januari">Januari</option><option value="Februari">Februari</option><option value="Maret">Maret</option><option value="April">April</option><option value="Mei">Mei</option><option value="Juni">Juni</option><option value="Juli">Juli</option><option value="Agustus">Agustus</option><option value="September">September</option><option value="Oktober">Oktober</option><option value="November">November</option><option value="Desember">Desember</option>
+                </select>
+            </div>
+
+            <div class="status-container">
+                <div class="status-box paid">
+                    <h5>Sudah Bayar (<span id="paid-count">0</span>)</h5>
+                    <ul id="paid-list"></ul>
+                </div>
+                <div class="status-box unpaid">
+                    <h5>Belum Bayar (<span id="unpaid-count">0</span>)</h5>
+                    <ul id="unpaid-list"></ul>
+                </div>
+            </div>
+
+            <button class="btn-share" onclick="shareStatusWA()">📱 Share Status Bayar ke WA</button>
+        </div>
+
+        <!-- 4. History Transaksi -->
+        <div class="section">
+            <div class="section-title">4. History Transaksi Bulan Ini</div>
+            <div id="payment-history-container"></div>
+            <button class="btn-share" style="background:#0d6efd;" onclick="shareHistoryWA()">📱 Share Mutasi Kas ke WA</button>
+        </div>
+    </div>
+
+    <script>
+        // --- KONFIGURASI FIREBASE ---
+        const firebaseConfig = {
+            apiKey: "API_KEY_ANDA",
+            authDomain: "PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://PROJECT_ID-default-rtdb.firebaseio.com",
+            projectId: "PROJECT_ID",
+            storageBucket: "PROJECT_ID.appspot.com",
+            messagingSenderId: "SENDER_ID",
+            appId: "APP_ID"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // PIN Admin Default (Ubah Sesuai Keinginan)
+        const ADMIN_PIN = "123456";
+        let isAdmin = false;
+
+        let students = [];
+        let payments = [];
+
+        // Set Default Date
+        const today = new Date();
+        const currentDateStr = today.toISOString().substring(0, 10);
+        document.getElementById('pay-date').value = currentDateStr;
+        document.getElementById('out-date').value = currentDateStr;
+        
+        const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        const currentMonth = monthNames[today.getMonth()];
+        document.getElementById('pay-month').value = currentMonth;
+        document.getElementById('out-month').value = currentMonth;
+        document.getElementById('check-month').value = currentMonth;
+
+        // Realtime Listener
+        db.ref('students').on('value', snapshot => {
+            students = snapshot.val() ? Object.values(snapshot.val()) : [];
+            renderApp();
+        });
+
+        db.ref('payments').on('value', snapshot => {
+            const data = snapshot.val();
+            payments = data ? Object.keys(data).map(key => ({ id: key, ...data[key] })) : [];
+            renderApp();
+        });
+
+        function formatRupiah(number) { return 'Rp ' + number.toLocaleString('id-ID'); }
+        function setQuickAmount(id, val) { document.getElementById(id).value = val; }
+
+        function toggleAdminLogin() {
+            const box = document.getElementById('admin-login-box');
+            box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        }
+
+        function verifyAdmin() {
+            const pin = document.getElementById('admin-pin').value;
+            if (pin === ADMIN_PIN) {
+                isAdmin = true;
+                document.getElementById('role-text').innerText = "Mode: Admin (Full Access)";
+                document.getElementById('role-text').style.background = "#198754";
+                document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'block');
+                document.getElementById('admin-login-box').style.display = 'none';
+                document.getElementById('btn-login-toggle').style.display = 'none';
+                alert("Berhasil login sebagai Admin!");
+                renderApp();
+            } else {
+                alert("PIN Admin Salah!");
+            }
+        }
+
+        function switchTab(type) {
+            document.getElementById('form-in').style.display = type === 'in' ? 'block' : 'none';
+            document.getElementById('form-out').style.display = type === 'out' ? 'block' : 'none';
+            document.getElementById('tab-in-btn').classList.toggle('active', type === 'in');
+            document.getElementById('tab-out-btn').classList.toggle('active', type === 'out');
+        }
+
+        function addStudent(e) {
+            e.preventDefault();
+            if (!isAdmin) return;
+            const input = document.getElementById('student-name-input');
+            const name = input.value.trim();
+            if (name && !students.includes(name)) {
+                db.ref('students').push(name);
+                input.value = '';
+            }
+        }
+
+        function deleteStudent(name) {
+            if (!isAdmin) return;
+            if (confirm(`Hapus ${name}?`)) {
+                db.ref('students').once('value', snapshot => {
+                    const data = snapshot.val();
+                    for (let key in data) {
+                        if (data[key] === name) { db.ref(`students/${key}`).remove(); break; }
+                    }
+                });
+            }
+        }
+
+        function addTransaction(e, type) {
+            e.preventDefault();
+            if (!isAdmin) return;
+            
+            let newTx = { type: type };
+            if (type === 'in') {
+                newTx.title = document.getElementById('select-student').value;
+                newTx.date = document.getElementById('pay-date').value;
+                newTx.month = document.getElementById('pay-month').value;
+                newTx.amount = parseFloat(document.getElementById('pay-amount').value);
+                document.getElementById('pay-amount').value = '';
+            } else {
+                newTx.title = document.getElementById('out-title').value.trim();
+                newTx.date = document.getElementById('out-date').value;
+                newTx.month = document.getElementById('out-month').value;
+                newTx.amount = parseFloat(document.getElementById('out-amount').value);
+                document.getElementById('out-title').value = ''; document.getElementById('out-amount').value = '';
+            }
+
+            db.ref('payments').push(newTx);
+        }
+
+        function deletePayment(id) {
+            if (!isAdmin) return;
+            if (confirm("Hapus transaksi ini?")) { db.ref(`payments/${id}`).remove(); }
+        }
+
+        function renderApp() {
+            // Render Badges & Options
+            const badgesContainer = document.getElementById('student-badges-container');
+            const selectStudent = document.getElementById('select-student');
+            badgesContainer.innerHTML = '';
+            selectStudent.innerHTML = '<option value="">-- Pilih Siswa --</option>';
+
+            students.sort().forEach(s => {
+                const badge = document.createElement('div');
+                badge.className = 'badge-item';
+                badge.innerHTML = `${s} ${isAdmin ? `<span onclick="deleteStudent('${s}')">✕</span>` : ''}`;
+                badgesContainer.appendChild(badge);
+
+                const option = document.createElement('option');
+                option.value = s; option.textContent = s;
+                selectStudent.appendChild(option);
+            });
+
+            // Status Bayar
+            const selectedMonth = document.getElementById('check-month').value;
+            const paidStudents = [...new Set(payments.filter(p => p.month === selectedMonth && p.type === 'in').map(p => p.title))];
+            const unpaidStudents = students.filter(s => !paidStudents.includes(s));
+
+            document.getElementById('paid-list').innerHTML = paidStudents.sort().map(s => `<li>• ${s}</li>`).join('');
+            document.getElementById('unpaid-list').innerHTML = unpaidStudents.sort().map(s => `<li>• ${s}</li>`).join('');
+            document.getElementById('paid-count').innerText = paidStudents.length;
+            document.getElementById('unpaid-count').innerText = unpaidStudents.length;
+
+            // History
+            const historyContainer = document.getElementById('payment-history-container');
+            historyContainer.innerHTML = '';
+            const monthPayments = payments.filter(p => p.month === selectedMonth).sort((a,b) => new Date(b.date) - new Date(a.date));
+
+            monthPayments.forEach(p => {
+                const isOut = p.type === 'out';
+                const item = document.createElement('div');
+                item.className = 'transaction-item';
+                item.innerHTML = `
+                    <div>
+                        <div class="tx-title">${p.title} ${isOut ? '(Keluar)' : ''}</div>
+                        <div class="tx-meta">${p.date} (${p.month})</div>
+                    </div>
+                    <div style="display:flex; align-items:center;">
+                        <span class="tx-amount ${isOut ? 'out' : 'in'}">${isOut ? '-' : '+'}${formatRupiah(p.amount)}</span>
+                        ${isAdmin ? `<button class="btn-delete" onclick="deletePayment('${p.id}')">✕</button>` : ''}
+                    </div>
+                `;
+                historyContainer.appendChild(item);
+            });
+
+            // Saldo Totals
+            let totalMasuk = 0, totalKeluar = 0;
+            payments.forEach(p => { if (p.type === 'out') totalKeluar += p.amount; else totalMasuk += p.amount; });
+            document.getElementById('total-masuk').innerText = formatRupiah(totalMasuk);
+            document.getElementById('total-keluar').innerText = formatRupiah(totalKeluar);
+            document.getElementById('total-saldo').innerText = formatRupiah(totalMasuk - totalKeluar);
+        }
+
+        function shareStatusWA() {
+            const month = document.getElementById('check-month').value;
+            const paid = [...new Set(payments.filter(p => p.month === month && p.type === 'in').map(p => p.title))];
+            const unpaid = students.filter(s => !paid.includes(s));
+
+            let msg = `📢 *STATUS BAYAR KAS KELAS (${month.toUpperCase()})*\n\n✅ *SUDAH BAYAR (${paid.length}):*\n` + 
+                paid.map((s,i) => `${i+1}. ${s}`).join('\n') + 
+                `\n\n❌ *BELUM BAYAR (${unpaid.length}):*\n` + 
+                unpaid.map((s,i) => `${i+1}. ${s}`).join('\n');
+            
+            window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+
+        function shareHistoryWA() {
+            const month = document.getElementById('check-month').value;
+            const monthPayments = payments.filter(p => p.month === month);
+            let globalM = 0, globalK = 0;
+            payments.forEach(p => p.type === 'out' ? globalK += p.amount : globalM += p.amount);
+
+            let msg = `🧾 *LAPORAN MUTASI KAS (${month.toUpperCase()})*\n\n` + 
+                monthPayments.map((p,i) => `${i+1}. ${p.type === 'out' ? '🔴' : '🟢'} ${p.date} | ${p.title}: ${formatRupiah(p.amount)}`).join('\n') + 
+                `\n\n-----------------------------------\n💰 *SALDO AKHIR KAS:* ${formatRupiah(globalM - globalK)}`;
+            
+            window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+    </script>
+</body>
+</html>
